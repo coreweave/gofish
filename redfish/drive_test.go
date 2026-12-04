@@ -55,6 +55,9 @@ var driveBody = `{
 				}
 			],
 			"PCIeFunctions@odata.count": 1,
+			"Storage": {
+				"@odata.id": "/redfish/v1/Systems/System-1/Storage/Storage-1"
+			},
 			"Volumes": [
 				{
 					"@odata.id": "/redfish/v1/Volumes/Volume-1"
@@ -142,6 +145,10 @@ func TestDrive(t *testing.T) {
 
 	if result.chassis != TestChassisPath {
 		t.Errorf("Invalid chassis link: %s", result.chassis)
+	}
+
+	if result.StorageURI() != "/redfish/v1/Systems/System-1/Storage/Storage-1" {
+		t.Errorf("Invalid storage link: %s", result.StorageURI())
 	}
 
 	if result.secureEraseTarget != "/redfish/v1/Chassis/NVMeChassis/Disk.Bay.0/Actions/Drive.SecureErase" {
