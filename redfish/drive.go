@@ -482,6 +482,25 @@ func (drive *Drive) ChassisWithContext(ctx context.Context, queryOpts ...common.
 	return GetChassisWithContext(ctx, drive.GetClient(), drive.chassis, queryOpts...)
 }
 
+// Storage gets the storage subsystem this drive belongs to.
+func (drive *Drive) Storage(queryOpts ...common.QueryGroupOption) (*Storage, error) {
+	return drive.StorageWithContext(common.ContextOf(drive.GetClient()), queryOpts...)
+}
+
+// StorageWithContext gets the storage subsystem this drive belongs to.
+func (drive *Drive) StorageWithContext(ctx context.Context, queryOpts ...common.QueryGroupOption) (*Storage, error) {
+	if drive.storage == "" {
+		return nil, nil
+	}
+
+	return GetStorageWithContext(ctx, drive.GetClient(), drive.storage, queryOpts...)
+}
+
+// StorageURI returns the URI of the storage subsystem this drive belongs to.
+func (drive *Drive) StorageURI() string {
+	return drive.storage
+}
+
 // Endpoints references the Endpoints that this drive is associated with.
 func (drive *Drive) Endpoints(queryOpts ...common.QueryGroupOption) ([]*Endpoint, error) {
 	return drive.EndpointsWithContext(common.ContextOf(drive.GetClient()), queryOpts...)
