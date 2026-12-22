@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/coreweave/gofish/common"
+	"github.com/coreweave/gofish/redfish"
 )
 
 const (
@@ -206,6 +207,62 @@ func TestClientRunRawRequestNoURL(t *testing.T) {
 
 	if err.Error() != "unable to execute request, no target provided" {
 		t.Errorf("Unexpected error response: %s", err.Error())
+	}
+}
+
+// roundTripFunc records requests without sending them.
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestClientRequestHost(t *testing.T) {
+	for _, tt := range []struct {
+		name, endpoint, target string
+		wantURL                string // empty when the client must reject the target
+	}{
+		{"path", "https://bmc.example", "/redfish/v1", "https://bmc.example/redfish/v1"},
+		{"path with port", "https://bmc.example:8443", "/redfish/v1", "https://bmc.example:8443/redfish/v1"},
+		{"path with IPv6 endpoint", "https://[2001:db8::1]", "/redfish/v1", "https://[2001:db8::1]/redfish/v1"},
+		{"at sign in path", "https://bmc.example", "/redfish/v1/a@b", "https://bmc.example/redfish/v1/a@b"},
+		{"relative path after trailing slash", "https://bmc.example/", "redfish/v1", "https://bmc.example/redfish/v1"},
+		{"host after userinfo", "https://bmc.example", "@other.example/x", ""},
+		{"host after userinfo with port", "https://bmc.example:8443", "@other.example/x", ""},
+		{"domain suffix", "https://bmc.example", ".other.example/x", ""},
+		{"extra address digit", "https://192.0.2.1", "0/x", ""},
+		{"different port", "https://bmc.example", ":8443/x", ""},
+		{"relative path", "https://bmc.example", "redfish/v1", ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var got []string
+			client := &APIClient{
+				ctx:      context.Background(),
+				endpoint: tt.endpoint,
+				auth:     &redfish.AuthToken{Username: "user", Password: "pass", BasicAuth: true},
+				sem:      make(chan bool, 1),
+				HTTPClient: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+					got = append(got, r.URL.String())
+					return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody, Request: r}, nil
+				})},
+			}
+
+			resp, err := client.Get(tt.target)
+			if resp != nil {
+				defer resp.Body.Close()
+			}
+
+			if tt.wantURL == "" {
+				if err == nil || len(got) != 0 {
+					t.Fatalf("expected no request and an error, got requests %q and error %v", got, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if len(got) != 1 || got[0] != tt.wantURL {
+				t.Fatalf("expected one request to %q, got %q", tt.wantURL, got)
+			}
+		})
 	}
 }
 
