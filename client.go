@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/textproto"
+	neturl "net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -667,6 +668,19 @@ func (c *APIClient) checkCertHashMismatch(resp *http.Response) (*http.Response, 
 	return resp, nil
 }
 
+// checkRequestHost rejects a request to any host but the configured endpoint. Services supply most
+// targets, and appending one such as "@other.example/" to the endpoint changes the URL's host.
+func (c *APIClient) checkRequestHost(req *http.Request) error {
+	endpoint, err := neturl.Parse(c.endpoint)
+	if err != nil {
+		return fmt.Errorf("unable to parse endpoint: %w", err)
+	}
+	if req.URL.Host != endpoint.Host {
+		return common.ConstructError(0, []byte("unable to execute request, target host does not match the endpoint"))
+	}
+	return nil
+}
+
 // runRawRequestWithHeadersWithContext actually performs the REST calls but allowing custom headers
 func (c *APIClient) runRawRequestWithHeadersWithContext(ctx context.Context, method, url string, payloadBuffer io.ReadSeeker, contentType string, customHeaders map[string]string) (*http.Response, error) {
 	if url == "" {
@@ -676,6 +690,9 @@ func (c *APIClient) runRawRequestWithHeadersWithContext(ctx context.Context, met
 	endpoint := fmt.Sprintf("%s%s", c.endpoint, url)
 	req, err := http.NewRequestWithContext(ctx, method, endpoint, payloadBuffer)
 	if err != nil {
+		return nil, err
+	}
+	if err := c.checkRequestHost(req); err != nil {
 		return nil, err
 	}
 
